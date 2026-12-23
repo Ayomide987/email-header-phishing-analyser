@@ -1,0 +1,15 @@
+{
+  "author": "Ayomide Titus Alonge",
+  "description": "Portfolio lab: parse email headers and explain phishing signals in plain English. Node.js built-ins only, zero dependencies.",
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "name": "email-header-phishing-analyser",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "version": "1.0.0"
+}

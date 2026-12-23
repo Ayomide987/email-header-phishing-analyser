@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email Header &amp; Phishing Analyser — Ayomide Alonge (Lab)</title>
+<style>
+:root{--bg:#0b0f17;--panel:#121826;--line:#24304d;--text:#eef2ff;--muted:#a7b0c7;--accent:#ffb01a;--bad:#ff5d5d;--warn:#ffb01a;--good:#35d99a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:980px;margin:auto;padding:32px 20px 64px}
+h1{font-size:clamp(1.8rem,4vw,2.6rem);margin:.2em 0}h2{margin-top:36px}
+.sub,.note{color:var(--muted)}.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:3px 12px;color:var(--accent);font-size:.8rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+textarea{width:100%;min-height:260px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+input,select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
+label{display:block;font-weight:700;margin:16px 0 6px}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+button{background:var(--accent);color:#1a1000;border:0;border-radius:999px;padding:12px 24px;font:inherit;font-weight:800;cursor:pointer;margin-top:18px}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.score{display:flex;gap:20px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:24px}
+.big{font-size:3rem;font-weight:900;line-height:1}.verdict{font-size:1.3rem;font-weight:800;text-transform:capitalize}
+table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1px solid var(--line);padding:10px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:.85rem;text-transform:uppercase;letter-spacing:.05em}.pts{font-weight:900;color:var(--warn);white-space:nowrap}
+.evidence{color:var(--muted);font-size:.92rem;word-break:break-word}.hidden{display:none}
+@media(max-width:680px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <span class="badge">Portfolio lab · synthetic samples</span>
+  <h1>Email Header &amp; Phishing Analyser</h1>
+  <p class="sub">Paste raw email headers (or a full .eml message). The analyser checks SPF/DKIM/DMARC results,
+  sender mismatches, lookalike domains, pressure/payment language and link tricks — then explains every
+  signal in plain English. A score is a summary of warning signs, never proof.</p>
+
+  <label for="sample">Try a built-in synthetic sample</label>
+  <select id="sample"><option value="">— choose a sample —</option></select>
+
+  <label for="raw">Raw headers / .eml text</label>
+  <textarea id="raw" placeholder="Return-Path: &lt;...&gt;&#10;Received: from ...&#10;Authentication-Results: ...&#10;From: ..."></textarea>
+
+  <div class="row">
+    <div><label for="brand">Claimed brand (optional)</label>
+    <input id="brand" placeholder="e.g. Harbour Books" style="width:100%"></div>
+    <div><label for="domain">Claimed real domain (optional)</label>
+    <input id="domain" placeholder="e.g. harbour-books.example" style="width:100%"></div>
+  </div>
+
+  <button id="go">Analyse message</button>
+  <p class="note">Nothing is uploaded anywhere except this local server. DNS lookups are off by default.</p>
+
+  <section id="results" class="hidden" aria-live="polite">
+    <div class="score">
+      <div class="big" id="scoreNum">–</div>
+      <div><div class="verdict" id="verdict"></div><div class="note" id="disclaimer"></div></div>
+    </div>
+    <h2>Evidence — every signal, explained</h2>
+    <table><thead><tr><th>Points</th><th>Signal</th><th>Why it matters</th><th>Evidence</th></tr></thead>
+    <tbody id="signals"></tbody></table>
+    <h2>What was parsed</h2>
+    <div id="parsed" class="note"></div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let samples=[];
+fetch('/api/samples').then(r=>r.json()).then(d=>{
+  samples=d.samples;
+  for(const s of samples){const o=document.createElement('option');o.value=s.id;o.textContent=s.label;$('sample').appendChild(o);}
+});
+$('sample').addEventListener('change',()=>{
+  const s=samples.find(x=>x.id===$('sample').value); if(!s)return;
+  $('raw').value=s.raw;$('brand').value=s.claimedBrand;$('domain').value=s.claimedDomain;
+});
+$('go').addEventListener('click',async()=>{
+  const res=await fetch('/api/analyse',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({raw:$('raw').value,claimedBrand:$('brand').value,claimedDomain:$('domain').value})});
+  const d=await res.json();
+  if(!res.ok){alert(d.error||'Analysis failed');return;}
+  $('results').classList.remove('hidden');
+  $('scoreNum').textContent=d.score+'/100';
+  $('scoreNum').style.color=d.score>=55?'var(--bad)':d.score>=25?'var(--warn)':'var(--good)';
+  $('verdict').textContent=d.verdict;
+  $('disclaimer').textContent=d.disclaimer;
+  $('signals').innerHTML=d.signals.length?d.signals.map(s=>
+    `<tr><td class="pts">+${s.points}</td><td><strong>${esc(s.title)}</strong></td><td>${esc(s.explanation)}</td><td class="evidence">${esc(s.evidence)}</td></tr>`).join('')
+    :'<tr><td colspan="4">No warning signals found in the material provided. That is reassuring, not a guarantee.</td></tr>';
+  const p=d.parsed;
+  $('parsed').innerHTML=
+    `<p><strong>From:</strong> ${esc(p.from?p.from.email:'—')} · <strong>Reply-To:</strong> ${esc(p.replyTo?p.replyTo.email:'—')} · `+
+    `<strong>Return-Path:</strong> ${esc(p.returnPath?p.returnPath.email:'—')}<br>`+
+    `<strong>SPF:</strong> ${esc(p.auth.spf||'not recorded')} · <strong>DKIM:</strong> ${esc(p.auth.dkim||'not recorded')} · <strong>DMARC:</strong> ${esc(p.auth.dmarc||'not recorded')}<br>`+
+    `<strong>Received hops:</strong> ${p.received.length} · <strong>Links found:</strong> ${p.urls.length} · <strong>Headers parsed:</strong> ${p.headerCount}</p>`;
+});
+</script>
+</body>
+</html>
